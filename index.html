@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengatur Uang Jajan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ===== Warna dan dasar ===== */
+:root{
+  --tua:#1e3a8a; --biru:#3b82f6; --muda:#93c5fd; --emas:#c99a2e;
+  --teks:#172554; --redup:#52607d; --hijau:#047857; --merah:#b91c1c;
+  --bayang:0 4px 12px rgba(0,0,0,.1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:Poppins,system-ui,sans-serif;color:var(--teks);
+  background:#eef5ff;min-height:100vh;padding:16px 12px 40px;line-height:1.5;
+}
+/* Latar batik dibuat samar agar isi tetap terbaca */
+.batik{position:fixed;inset:0;width:100%;height:100%;opacity:.28;z-index:-1;pointer-events:none}
+
+/* ===== Kartu utama (glassmorphism) ===== */
+main{
+  max-width:480px;margin:0 auto;padding:20px;border-radius:24px;
+  background:rgba(255,255,255,.78);border:1px solid #fff;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:0 12px 40px rgba(30,58,138,.15);
+}
+h1{font-size:1.25rem;color:var(--tua)}
+#hariIni{font-size:.85rem;color:var(--redup);margin-bottom:14px}
+h2{font-size:1rem;color:var(--tua);margin:24px 0 10px}
+
+/* ===== Ringkasan saldo ===== */
+.saldo{
+  background:linear-gradient(135deg,var(--tua),#2b55b8);color:#fff;
+  border-radius:18px;padding:18px;border-bottom:4px solid var(--emas);
+}
+.saldo strong{display:block;font-size:2rem;color:#ffe7a3;overflow-wrap:anywhere}
+.saldo.minus strong{color:#fecaca}
+.rincian{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:.82rem}
+
+/* ===== Form ===== */
+form{display:grid;gap:8px}
+label{font-size:.82rem;font-weight:500;color:var(--redup)}
+input{
+  width:100%;min-height:46px;padding:10px 14px;font:inherit;color:inherit;
+  border:1px solid #c7d8f5;border-radius:12px;background:#fff;
+}
+input:focus-visible,button:focus-visible{outline:3px solid var(--emas);outline-offset:2px}
+.baris{display:flex;gap:8px;margin-top:4px}
+.baris input{flex:1;min-width:0}
+
+/* ===== Tombol halus ===== */
+button{
+  position:relative;overflow:hidden;min-height:46px;min-width:46px;
+  padding:10px 20px;border:0;border-radius:999px;cursor:pointer;
+  font:600 .9rem Poppins,system-ui,sans-serif;
+  background:var(--tua);color:#fff;box-shadow:var(--bayang);
+  transition:all .25s cubic-bezier(.4,0,.2,1);
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+@media (hover:hover){
+  button:hover{transform:scale(1.03);box-shadow:0 6px 18px rgba(30,58,138,.22)}
+}
+button:active{transform:scale(.96)}
+button.lunak{background:#fff;color:var(--tua)}
+.ripple{
+  position:absolute;border-radius:50%;background:currentColor;opacity:.25;
+  pointer-events:none;transform:scale(0);animation:riak .6s ease-out forwards;
+}
+@keyframes riak{to{transform:scale(1);opacity:0}}
+
+/* ===== Pilihan jenis transaksi ===== */
+.jenis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.jenis button[aria-pressed="true"]{background:var(--tua);color:#fff}
+
+/* ===== Riwayat ===== */
+ul{list-style:none;display:grid;gap:8px}
+li{display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:10px;box-shadow:var(--bayang)}
+.ikon{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700}
+.masuk .ikon{background:#d1fae5;color:var(--hijau)}
+.keluar .ikon{background:#fee2e2;color:var(--merah)}
+.info{flex:1;min-width:0;overflow-wrap:anywhere}
+.info b{display:block;font-weight:500;font-size:.9rem}
+.info small{color:var(--redup)}
+.nilai{font-weight:600;font-size:.9rem}
+.masuk .nilai{color:var(--hijau)}
+.keluar .nilai{color:var(--merah)}
+li button{flex:none;padding:0;background:#f1f5f9;color:var(--redup);box-shadow:none}
+.kosong{text-align:center;color:var(--redup);font-size:.88rem;padding:14px}
+
+/* ===== Notifikasi ===== */
+.notif{margin-top:10px;font-size:.85rem;color:var(--merah);min-height:1.3em}
+#urung{margin-top:8px;width:100%}
+[hidden]{display:none!important}
+
+/* ===== Layar kecil ===== */
+@media (max-width:360px){
+  main{padding:14px}
+  .nilai{font-size:.8rem}
+  .saldo strong{font-size:1.6rem}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<!-- Motif Mega Mendung: awan berlapis dengan gradasi biru -->
+<svg class="batik" aria-hidden="true">
+  <defs>
+    <path id="awan" d="M20 70C0 70 0 42 24 43C22 22 52 14 64 30C74 4 120 6 124 32C142 18 170 30 162 48C190 44 194 76 168 76C150 76 146 62 130 68C120 90 86 88 80 72C66 86 40 84 38 70C32 74 26 72 20 70Z"/>
+    <g id="mega" fill="none" stroke-width="4">
+      <use href="#awan" stroke="#1e3a8a"/>
+      <use href="#awan" stroke="#3b82f6" transform="translate(96 52) scale(.76) translate(-96 -52)"/>
+      <use href="#awan" stroke="#93c5fd" transform="translate(96 52) scale(.52) translate(-96 -52)"/>
+      <use href="#awan" stroke="#1e3a8a" transform="translate(96 52) scale(.28) translate(-96 -52)"/>
+    </g>
+    <pattern id="batik" width="210" height="180" patternUnits="userSpaceOnUse">
+      <use href="#mega" x="5" y="0"/>
+      <use href="#mega" x="110" y="90"/>
+      <use href="#mega" x="-100" y="90"/>
+    </pattern>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#batik)"/>
+</svg>
+
+<main>
+  <h1>Pengatur Uang Jajan</h1>
+
+  <p id="hariIni"></p>
+
+  <section class="saldo" id="kotakSaldo" aria-live="polite">
+    <span>Sisa uang jajan</span>
+    <strong id="total">Rp 0</strong>
+    <div class="rincian">
+      <span>Masuk: <span id="totalMasuk"></span></span>
+      <span>Keluar: <span id="totalKeluar"></span></span>
+      <span>Jajan hari ini: <span id="keluarHariIni"></span></span>
+    </div>
+  </section>
+
+  <h2>Saldo awal</h2>
+  <form id="formAwal">
+    <label for="awal">Uang yang kamu punya saat mulai</label>
+    <div class="baris">
+      <input id="awal" class="rupiah" inputmode="numeric" placeholder="Rp 50.000" autocomplete="off">
+      <button type="submit" aria-label="Simpan saldo awal">Simpan</button>
+    </div>
+  </form>
+
+  <h2>Catat transaksi</h2>
+  <form id="formTransaksi">
+    <div class="jenis" role="group" aria-label="Jenis transaksi">
+      <button type="button" class="lunak" data-jenis="keluar" aria-pressed="true">Pengeluaran</button>
+      <button type="button" class="lunak" data-jenis="masuk" aria-pressed="false">Pemasukan</button>
+    </div>
+    <label for="nama">Keterangan</label>
+    <input id="nama" maxlength="60" placeholder="Es teh" autocomplete="off">
+    <label for="nominal">Nominal</label>
+    <input id="nominal" class="rupiah" inputmode="numeric" placeholder="Rp 5.000" autocomplete="off">
+    <button type="submit" id="tambah">Tambah pengeluaran</button>
+  </form>
+  <p class="notif" id="notif" role="alert"></p>
+
+  <h2>Riwayat</h2>
+  <ul id="daftar"></ul>
+  <p class="kosong" id="kosong">Belum ada transaksi. Catat jajan pertamamu di atas.</p>
+  <button type="button" class="lunak" id="urung" hidden>Urungkan hapus</button>
+</main>
+
+<script>
+// ===== Data dan penyimpanan =====
+const KUNCI = 'uangJajan';
+let data = { awal: 0, transaksi: [] };
+let jenis = 'keluar';
+let terhapus = null; // cadangan untuk fitur urungkan
+
+const $ = id => document.getElementById(id);
+const format = new Intl.NumberFormat('id-ID', {
+  style: 'currency', currency: 'IDR', maximumFractionDigits: 0
+});
+const rupiah = n => format.format(n);
+const angka = teks => Number(teks.replace(/\D/g, '').slice(0, 12));
+
+// Muat data tersimpan; abaikan jika rusak atau penyimpanan diblokir
+function muat() {
+  try {
+    const simpanan = JSON.parse(localStorage.getItem(KUNCI));
+    if (simpanan && Array.isArray(simpanan.transaksi)) data = simpanan;
+  } catch (e) { $('notif').textContent = 'Data lama tidak bisa dibaca di browser ini.'; }
+}
+
+function simpan() {
+  try { localStorage.setItem(KUNCI, JSON.stringify(data)); }
+  catch (e) { $('notif').textContent = 'Data tidak bisa disimpan di browser ini.'; }
+}
+
+// ===== Tanggal otomatis =====
+const tanggalPanjang = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const tanggalPendek = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+const kunciHari = waktu => new Date(waktu).toDateString();
+let hariTampil = '';
+let pengatur;
+
+// Label dihitung ulang setiap tampil, jadi "Hari ini" otomatis menjadi "Kemarin"
+function labelTanggal(waktu) {
+  const kemarin = new Date();
+  kemarin.setDate(kemarin.getDate() - 1);
+  if (kunciHari(waktu) === kunciHari(Date.now())) return 'Hari ini';
+  if (kunciHari(waktu) === kunciHari(kemarin)) return 'Kemarin';
+  return tanggalPendek.format(waktu);
+}
+
+// Perbarui layar hanya jika harinya sudah berganti
+function cekHari() {
+  if (kunciHari(Date.now()) !== hariTampil) tampilkan();
+}
+
+// Jadwalkan pengecekan tepat setelah tengah malam
+function jadwalkanTengahMalam() {
+  clearTimeout(pengatur);
+  const besok = new Date();
+  besok.setHours(24, 0, 1, 0);
+  pengatur = setTimeout(() => { cekHari(); jadwalkanTengahMalam(); }, besok - Date.now());
+}
+
+// ===== Tampilan =====
+function buat(tag, kelas, teks) {
+  const el = document.createElement(tag);
+  if (kelas) el.className = kelas;
+  if (teks) el.textContent = teks; // textContent aman dari sisipan HTML
+  return el;
+}
+
+function tampilkan() {
+  let masuk = 0, keluar = 0, hariIni = 0;
+  hariTampil = kunciHari(Date.now());
+  $('hariIni').textContent = tanggalPanjang.format(Date.now());
+  const isi = document.createDocumentFragment();
+
+  data.transaksi.forEach(t => {
+    const pemasukan = t.jenis === 'masuk';
+    pemasukan ? masuk += t.nominal : keluar += t.nominal;
+    // id berisi waktu pencatatan, jadi data lama tetap terbaca
+    if (!pemasukan && kunciHari(t.id) === hariTampil) hariIni += t.nominal;
+
+    const li = buat('li', t.jenis);
+    const ikon = buat('span', 'ikon', pemasukan ? '↓' : '↑');
+    ikon.setAttribute('aria-label', pemasukan ? 'Pemasukan' : 'Pengeluaran');
+    ikon.setAttribute('role', 'img');
+
+    const info = buat('div', 'info');
+    info.append(buat('b', '', t.nama), buat('small', '', labelTanggal(t.id)));
+
+    const hapus = buat('button', '', '✕');
+    hapus.type = 'button';
+    hapus.dataset.id = t.id;
+    hapus.setAttribute('aria-label', `Hapus ${t.nama}, ${rupiah(t.nominal)}`);
+
+    li.append(ikon, info, buat('span', 'nilai', (pemasukan ? '+' : '−') + rupiah(t.nominal)), hapus);
+    isi.prepend(li); // transaksi terbaru di atas
+  });
+
+  const total = data.awal + masuk - keluar;
+  $('daftar').replaceChildren(isi);
+  $('total').textContent = rupiah(total);
+  $('totalMasuk').textContent = rupiah(masuk);
+  $('totalKeluar').textContent = rupiah(keluar);
+  $('keluarHariIni').textContent = rupiah(hariIni);
+  $('kotakSaldo').classList.toggle('minus', total < 0);
+  $('kosong').hidden = data.transaksi.length > 0;
+}
+
+// ===== Interaksi =====
+// Format Rupiah otomatis saat mengetik
+document.querySelectorAll('.rupiah').forEach(input =>
+  input.addEventListener('input', () => {
+    const n = angka(input.value);
+    input.value = n ? rupiah(n) : '';
+  })
+);
+
+$('formAwal').addEventListener('submit', e => {
+  e.preventDefault();
+  data.awal = angka($('awal').value);
+  $('notif').textContent = '';
+  simpan(); tampilkan();
+});
+
+document.querySelectorAll('[data-jenis]').forEach(tombol =>
+  tombol.addEventListener('click', () => {
+    jenis = tombol.dataset.jenis;
+    document.querySelectorAll('[data-jenis]').forEach(b =>
+      b.setAttribute('aria-pressed', b === tombol));
+    $('tambah').textContent = jenis === 'masuk' ? 'Tambah pemasukan' : 'Tambah pengeluaran';
+    $('nama').placeholder = jenis === 'masuk' ? 'Dari orang tua' : 'Es teh';
+  })
+);
+
+$('formTransaksi').addEventListener('submit', e => {
+  e.preventDefault();
+  const nama = $('nama').value.trim();
+  const nominal = angka($('nominal').value);
+  if (!nama || !nominal) {
+    $('notif').textContent = 'Isi keterangan dan nominal lebih dari Rp 0.';
+    (nama ? $('nominal') : $('nama')).focus();
+    return;
+  }
+  $('notif').textContent = '';
+  data.transaksi.push({
+    id: Date.now(), jenis, nama, nominal
+  });
+  e.target.reset();
+  simpan(); tampilkan();
+});
+
+// Satu pendengar untuk semua tombol hapus
+$('daftar').addEventListener('click', e => {
+  const tombol = e.target.closest('button');
+  if (!tombol) return;
+  const posisi = data.transaksi.findIndex(t => t.id === Number(tombol.dataset.id));
+  if (posisi < 0) return;
+  terhapus = { posisi, item: data.transaksi.splice(posisi, 1)[0] };
+  $('urung').hidden = false;
+  simpan(); tampilkan();
+});
+
+$('urung').addEventListener('click', () => {
+  if (terhapus) data.transaksi.splice(terhapus.posisi, 0, terhapus.item);
+  terhapus = null;
+  $('urung').hidden = true;
+  simpan(); tampilkan();
+});
+
+// Efek riak (ripple) pada semua tombol
+document.addEventListener('pointerdown', e => {
+  const tombol = e.target.closest('button');
+  if (!tombol) return;
+  const kotak = tombol.getBoundingClientRect();
+  const ukuran = Math.max(kotak.width, kotak.height) * 2;
+  const riak = buat('span', 'ripple');
+  riak.style.cssText = `width:${ukuran}px;height:${ukuran}px;left:${e.clientX - kotak.left - ukuran / 2}px;top:${e.clientY - kotak.top - ukuran / 2}px`;
+  tombol.append(riak);
+  setTimeout(() => riak.remove(), 600);
+});
+
+// Ponsel sering menjeda timer, jadi cek lagi saat aplikasi dibuka kembali
+function segarkan() { cekHari(); jadwalkanTengahMalam(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) segarkan(); });
+window.addEventListener('focus', segarkan);
+setInterval(cekHari, 60000); // cadangan jika jam perangkat diubah
+
+// ===== Mulai =====
+muat();
+if (data.awal) $('awal').value = rupiah(data.awal);
+tampilkan();
+jadwalkanTengahMalam();
+</script>
+</body>
+</html>
